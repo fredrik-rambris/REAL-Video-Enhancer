@@ -7,6 +7,33 @@ from .QTcustom import RegularQTPopup
 from ..GenerateFFMpegCommand import FFMpegCommand
 from ..VideoInfo import VideoLoader
 
+# Deinterlace dropdown choices -> ffmpeg filter. Every filter keeps the frame rate (one frame per frame).
+DEINTERLACE_FILTERS = {
+    "Never": None,
+    "Auto": "bwdif=mode=send_frame",  # only used when the source is flagged as interlaced
+    "Always (bwdif)": "bwdif=mode=send_frame",
+    "Always (yadif)": "yadif=mode=send_frame",
+    "Always, top field first": "bwdif=mode=send_frame:parity=tff",
+    "Always, bottom field first": "bwdif=mode=send_frame:parity=bff",
+}
+# field order code -> the field shown first (tb = top coded first, bottom displayed first)
+FIELD_PARITY = {"tt": "tff", "bt": "tff", "bb": "bff", "tb": "bff"}
+
+
+def getDeinterlaceFilter(mode: str, fieldOrder: str) -> str | None:
+    """
+    Returns the deinterlace filter for a dropdown choice and the source's field order, or None.
+    A known field order is passed on as parity, so wrong per-frame flags don't flip the fields.
+    """
+    parity = FIELD_PARITY.get(fieldOrder)
+    if mode == "Auto" and parity is None:
+        return None
+    filter = DEINTERLACE_FILTERS.get(mode)
+    if filter and parity and "parity=" not in filter:
+        filter += f":parity={parity}"
+    return filter
+
+
 class SettingsTab:
     def __init__(
         self,
@@ -53,7 +80,14 @@ class SettingsTab:
         self.parent.resizeWidthSpinBox.valueChanged.connect(self.onResizeSizeEdited)
         self.parent.resizeHeightSpinBox.valueChanged.connect(self.onResizeSizeEdited)
 
+        self.parent.deinterlaceComboBox.setCurrentText(self.settings.settings["deinterlace"])
+        self.parent.deinterlaceComboBox.currentTextChanged.connect(self.onDeinterlaceChanged)
+
         self.updateFFMpegCommand()
+
+    def onDeinterlaceChanged(self, mode: str):
+        self.settings.writeSetting("deinterlace", mode)
+        self.parent.updateVideoGUIText()
 
     def onResizeToggled(self, checked: bool):
         self.parent.resizeWidthSpinBox.setEnabled(checked)
@@ -478,6 +512,7 @@ class Settings:
             "pytorch_version": "2.9.0",
             "pytorch_backend": "CUDA",
             "auto_hdr_mode": "True",
+            "deinterlace": "Never",
         }
         self.allowedSettings = {
             "precision": ("auto", "float32", "float16"),
@@ -524,6 +559,7 @@ class Settings:
             "pytorch_version": ("2.9.0", "2.8.0", "2.6.0"),
             "pytorch_backend": "ANY",
             "auto_hdr_mode": ("True", "False"),
+            "deinterlace": tuple(DEINTERLACE_FILTERS),
         }
         self.settings = self.defaultSettings.copy()
         if not os.path.isfile(self.settingsFile):
