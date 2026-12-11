@@ -83,6 +83,16 @@ class SettingsTab:
         self.parent.deinterlaceComboBox.setCurrentText(self.settings.settings["deinterlace"])
         self.parent.deinterlaceComboBox.currentTextChanged.connect(self.onDeinterlaceChanged)
 
+        # custom quality spinner, only shown when Video Quality is "Custom"
+        self.parent.video_quality.currentTextChanged.connect(
+            lambda quality: self.parent.video_quality_custom.setVisible(quality == "Custom")
+        )
+        self.parent.video_quality_custom.valueChanged.connect(self.onCustomQualityChanged)
+
+        self.updateFFMpegCommand()
+
+    def onCustomQualityChanged(self, value: int):
+        self.settings.writeSetting("video_quality_custom", str(value))
         self.updateFFMpegCommand()
 
     def onDeinterlaceChanged(self, mode: str):
@@ -193,6 +203,7 @@ class SettingsTab:
             self.color_space if self.in_pix_fmt != "yuv420p" else None,
             self.color_primaries,
             self.color_transfer,  
+            int(self.settings.settings['video_quality_custom']),
         ).build_command()
         self.resizePrefix = ""  # the command is regenerated, so there is no prefix to replace
         self.parent.EncoderCommand.setPlainText(" ".join(command))
@@ -416,6 +427,12 @@ class SettingsTab:
         self.parent.video_quality.setCurrentText(
             self.settings.settings["video_quality"]
         )
+        self.parent.video_quality_custom.setValue(
+            int(self.settings.settings["video_quality_custom"])
+        )
+        self.parent.video_quality_custom.setVisible(
+            self.settings.settings["video_quality"] == "Custom"
+        )
         self.parent.output_folder_location.setText(
             self.settings.settings["output_folder_location"]
         )
@@ -512,6 +529,7 @@ class Settings:
             "pytorch_version": "2.9.0",
             "pytorch_backend": "CUDA",
             "auto_hdr_mode": "True",
+            "video_quality_custom": "18",
             "deinterlace": "Never",
         }
         self.allowedSettings = {
@@ -546,7 +564,7 @@ class Settings:
                 str(num / 10) for num in range(1, 100)
             ],
             "discord_rich_presence": ("True", "False"),
-            "video_quality": ("Low", "Medium", "High", "Very_High", "Ultra", "Lossless"),
+            "video_quality": ("Low", "Medium", "High", "Very_High", "Ultra", "Lossless", "Custom"),
             "output_folder_location": "ANY",
             "use_same_output_folder_as_input_file_enabled": ("True", "False"),
             "last_input_folder_location": "ANY",
@@ -559,6 +577,7 @@ class Settings:
             "pytorch_version": ("2.9.0", "2.8.0", "2.6.0"),
             "pytorch_backend": "ANY",
             "auto_hdr_mode": ("True", "False"),
+            "video_quality_custom": [str(n) for n in range(64)],
             "deinterlace": tuple(DEINTERLACE_FILTERS),
         }
         self.settings = self.defaultSettings.copy()
